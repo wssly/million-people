@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>专属票根生成</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --primary-color: #47AEC8;
+      --primary-hover: #3A95B0;
+      --download-bg: #F1FAFC;
+      --download-hover: #E2F1F8;
+      --download-active: #D1E7F0;
+      --download-disabled: #F8FAFC;
+    }
+    
+    * {
+      -webkit-tap-highlight-color: transparent;
+      tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+    body {
+      overflow-x: hidden;
+      background: -webkit-linear-gradient(135deg, #e0f7fa, #ffffff);
+      background: linear-gradient(135deg, #e0f7fa, #ffffff);
+      background-attachment: fixed;
+      background-size: cover;
+      font-family: -apple-system, PingFang SC, Microsoft YaHei, sans-serif;
+    }
+    .btn-touch {
+      transition: all 0.2s ease;
+    }
+    .btn-touch:active {
+      transform: scale(0.98);
+      opacity: 0.9;
+    }
+    .ticket-preview {
+      position: relative;
+      overflow: hidden;
+      width: 100%;
+      height: 0;
+      visibility: hidden;
+      z-index: 1;
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: contain;
+      background-color: transparent;
+    }
+    .ticket-preview.ready {
+      visibility: visible;
+      height: auto;
+    }
+    .ticket-preview.loading::before {
+      content: '背景图加载中...';
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255,255,255,0.8);
+      color: #333;
+      font-size: 14px;
+      z-index: 1;
+    }
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: rgba(0, 0, 0, 0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .modal-content {
+      background-color: white;
+      border-radius: 8px;
+      padding: 20px;
+      width: 90%;
+      max-width: 350px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    .btn-custom-primary {
+      background-color: var(--primary-color);
+      color: white;
+    }
+    .btn-custom-primary:hover {
+      background-color: var(--primary-hover);
+    }
+    .btn-download {
+      background-color: var(--download-bg);
+      color: #1D3557;
+    }
+    .btn-download:hover {
+      background-color: var(--download-hover);
+    }
+    .btn-download:active {
+      background-color: var(--download-active);
+    }
+    .btn-download:disabled {
+      background-color: var(--download-disabled);
+      color: #94A3B8;
+      cursor: not-allowed;
+    }
+    .inline-tip {
+      transition: all 0.2s ease;
+    }
+    .ticket-inner {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      color: white;
+      background: transparent;
+      z-index: 2;
+      padding: 0;
+    }
+    /* 预览界面字体和位置（保持不变） */
+    .ticket-id {
+      position: absolute;
+      font-size: 21px;
+      font-weight: bold;
+      color: #ffffff;
+      bottom: 16%;
+      left: 50%;
+      transform: translateX(-50%);
+      margin: 0;
+      text-shadow: 0 0 5px rgba(0,0,0,0.9);
+      z-index: 99;
+    }
+    .ticket-number {
+      position: absolute;
+      font-size: 19px;
+      font-weight: bold;
+      color: #ffffff;
+      bottom: 11%;
+      left: 50%;
+      transform: translateX(-50%);
+      text-shadow: 0 0 5px rgba(0,0,0,0.9);
+      z-index: 99;
+    }
+  </style>
+</head>
+<body class="p-4 md:p-6 mt-8">
+  <div class="max-w-md w-full mx-auto">
+    <div class="bg-white rounded-lg shadow p-4 md:p-6 mb-6">
+      <h3 class="text-lg md:text-xl font-bold text-center mb-6">专属票根生成</h3>
+      <div class="flex gap-2 mb-4">
+        <button id="generate-btn" class="flex-1 py-3 rounded btn-touch text-sm md:text-base btn-custom-primary">生成票根</button>
+        <button id="download-btn" disabled class="flex-1 py-3 rounded btn-touch text-sm md:text-base btn-download">下载票根</button>
+      </div>
+      <button id="back-btn" class="w-full bg-gray-300 text-gray-600 py-3 rounded hover:bg-gray-400 btn-touch">返回验证页</button>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-4 md:p-6">
+      <h4 class="text-center font-bold mb-4 text-lg">票根预览</h4>
+      <div id="ticket-preview" class="hidden ticket-preview loading">
+        <div class="ticket-inner">
+          <p class="ticket-id" id="preview-id">——</p>
+          <p class="ticket-number" id="preview-number"></p>
+        </div>
+      </div>
+      <p id="preview-tip" class="text-center text-gray-500 text-sm mt-4">点击「生成票根」查看预览</p>
+      <div id="inline-tip" class="inline-tip text-center mt-3 text-sm hidden bg-red-50 border border-red-200 text-red-600 px-3 py-2 rounded"></div>
+    </div>
+  </div>
+
+  <div id="id-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-content">
+      <h4 id="modal-title" class="text-lg font-bold text-center mb-4">输入自定义专属ID</h4>
+      <input 
+        type="text" 
+        id="modal-custom-id" 
+        class="w-full px-4 py-3 border rounded focus:outline-none focus:ring-2 focus:ring-blue-500 text-base mb-2" 
+        placeholder="请输入昵称/编号（1-10个字符）"
+        maxlength="10"
+        oninput="this.value = this.value.replace(/[^\u4e00-\u9fa5a-zA-Z0-9_-]/g, '')"
+        aria-describedby="id-tip"
+      >
+      <p id="id-tip" class="text-xs text-gray-400 text-center mt-1 mb-4">最多10个字符</p>
+      <div class="flex gap-2">
+        <button id="modal-confirm" class="flex-1 py-2 rounded btn-touch btn-custom-primary">确认</button>
+        <button id="modal-cancel" class="flex-1 bg-gray-300 text-gray-600 py-2 rounded hover:bg-gray-400 btn-touch">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const previewNumberEl = document.getElementById('preview-number');
+    const previewIdEl = document.getElementById('preview-id');
+    const ticketPreviewEl = document.getElementById('ticket-preview');
+    const previewTipEl = document.getElementById('preview-tip');
+    const inlineTipEl = document.getElementById('inline-tip');
+    const idModalEl = document.getElementById('id-modal');
+    const modalCustomIdEl = document.getElementById('modal-custom-id');
+    const generateBtnEl = document.getElementById('generate-btn');
+    const downloadBtnEl = document.getElementById('download-btn');
+    const backBtnEl = document.getElementById('back-btn');
+    const modalConfirmEl = document.getElementById('modal-confirm');
+    const modalCancelEl = document.getElementById('modal-cancel');
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const rawTicketNumber = urlParams.get('ticketNumber') || '';
+    const ticketNumber = escapeHtml(decodeURIComponent(rawTicketNumber));
+    const isValidFormat = /^SYX\d{5}$/.test(ticketNumber);
+    
+    if (!ticketNumber || !isValidFormat) {
+      showInlineTip('未检测到有效专属编码（格式：SYX00001），请返回验证页重新操作！');
+      setTimeout(() => window.location.href = 'index.html', 3000);
+    } else {
+      previewNumberEl.textContent = ticketNumber;
+    }
+
+    let ticketBgImage = null;
+    const ticketBgUrl = './images/微信图片_20260217220011_55_28.jpg';
+    const MAX_PREVIEW_WIDTH = document.querySelector('.max-w-md').clientWidth - 32;
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+    }
+
+    function showInlineTip(message, type = 'error') {
+      inlineTipEl.className = `inline-tip text-center mt-3 text-sm px-3 py-2 rounded ${
+        type === 'error' 
+          ? 'bg-red-50 border border-red-200 text-red-600' 
+          : 'bg-green-50 border border-green-200 text-green-600'
+      }`;
+      inlineTipEl.textContent = message;
+      inlineTipEl.classList.remove('hidden');
+      setTimeout(() => inlineTipEl.classList.add('hidden'), 3000);
+    }
+
+    function sanitizeFileName(name) {
+      return name ? name.replace(/[\\/:*?"<>|]/g, '-') : 'unknown';
+    }
+
+    function loadTicketBackground() {
+      return new Promise((resolve) => {
+        if (ticketBgImage && ticketBgImage.complete) {
+          setPreviewSize();
+          resolve();
+          return;
+        }
+
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = function() {
+          if (this.naturalWidth === 0) {
+            setTimeout(() => {
+              ticketBgImage = img;
+              setPreviewSize();
+              ticketPreviewEl.classList.remove('loading');
+              ticketPreviewEl.classList.add('ready');
+              resolve();
+            }, 100);
+          } else {
+            ticketBgImage = img;
+            ticketPreviewEl.style.backgroundImage = `url(${ticketBgUrl})`;
+            setPreviewSize();
+            ticketPreviewEl.classList.remove('loading');
+            ticketPreviewEl.classList.add('ready');
+            resolve();
+          }
+        };
+        img.onerror = () => {
+          ticketPreviewEl.classList.remove('loading');
+          ticketPreviewEl.classList.add('ready');
+          ticketPreviewEl.style.background = 'transparent';
+          ticketPreviewEl.style.height = '400px';
+          showInlineTip('票根背景图加载失败，使用备用背景', 'error');
+          resolve();
+        };
+        img.src = `${ticketBgUrl}?t=${new Date().getTime()}`;
+      });
+    }
+
+    function setPreviewSize() {
+      if (!ticketBgImage) return;
+      
+      const imgWidth = ticketBgImage.naturalWidth || ticketBgImage.width;
+      const imgHeight = ticketBgImage.naturalHeight || ticketBgImage.height;
+      const imgRatio = imgWidth / imgHeight;
+      
+      let previewWidth = Math.min(MAX_PREVIEW_WIDTH, imgWidth);
+      let previewHeight = previewWidth / imgRatio;
+      
+      previewHeight = Math.min(previewHeight, window.innerHeight * 0.7);
+      previewHeight = Math.max(previewHeight, 300);
+      
+      ticketPreviewEl.style.width = `${previewWidth}px`;
+      ticketPreviewEl.style.height = `${previewHeight}px`;
+      ticketPreviewEl.style.margin = '0 auto';
+    }
+
+    async function generateTicketImage() {
+      downloadBtnEl.disabled = true;
+      await loadTicketBackground();
+      html2canvasPolyfill(ticketPreviewEl).then(blob => {
+        const ticketImageUrl = URL.createObjectURL(blob);
+        ticketPreviewEl.dataset.imageUrl = ticketImageUrl;
+        downloadBtnEl.disabled = false;
+        showInlineTip('票根生成成功，可点击下载', 'success');
+      }).catch(err => {
+        showInlineTip('票根生成失败，请重试');
+        downloadBtnEl.disabled = true;
+        console.error('生成图片失败：', err);
+      });
+    }
+
+    function html2canvasPolyfill(element) {
+      return new Promise((resolve) => {
+        const waitForImageReady = () => {
+          if (!ticketBgImage || !ticketBgImage.complete) {
+            setTimeout(waitForImageReady, 50);
+            return;
+          }
+
+          const imgWidth = ticketBgImage.naturalWidth || ticketBgImage.width;
+          const imgHeight = ticketBgImage.naturalHeight || ticketBgImage.height;
+          const scale = window.devicePixelRatio || 2;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = imgWidth * scale;
+          canvas.height = imgHeight * scale;
+          const ctx = canvas.getContext('2d');
+          ctx.scale(scale, scale);
+          ctx.clearRect(0, 0, imgWidth, imgHeight);
+
+          // 微调参数：因为不同字体渲染时即使 baseline=bottom 仍可能略低，此处向上微调图片高度的0.5% (可自行调整)
+          const VERTICAL_ADJUST = imgHeight * 0.005; // 向上微调0.5%  (若需要更大幅度可增大此值，例如0.01)
+
+          try {
+            if (ticketBgImage) {
+              ctx.drawImage(ticketBgImage, 0, 0, imgWidth, imgHeight);
+            } else {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, imgWidth, imgHeight);
+            }
+
+            const centerX = imgWidth / 2;
+            // 坐标计算：预览中使用 bottom:16% 和 11%，因此文字底部应位于 (1 - 百分比) * 高度
+            // 再减去微调量 VERTICAL_ADJUST 使文字向上移动，消除字体自身下延带来的视觉偏差
+            const idY = imgHeight * (1 - 0.16) - VERTICAL_ADJUST;
+            const numberY = imgHeight * (1 - 0.11) - VERTICAL_ADJUST;
+            
+            // 字体大小（保持与预览视觉协调）
+            const idFontSize = imgHeight * 0.025;
+            const numberFontSize = imgHeight * 0.02;
+            
+            // 绘制专属ID：使用 bottom 基线，底部对齐 idY
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${idFontSize}px -apple-system, PingFang SC, Microsoft YaHei, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.shadowColor = 'rgba(0,0,0,0.9)';
+            ctx.shadowBlur = 5;
+            ctx.shadowOffsetX = 0;
+            ctx.shadowOffsetY = 0;
+            ctx.fillText(previewIdEl.textContent.trim(), centerX, idY);
+
+            // 绘制专属编码
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `bold ${numberFontSize}px -apple-system, PingFang SC, Microsoft YaHei, sans-serif`;
+            ctx.fillText(ticketNumber.trim(), centerX, numberY);
+
+            ctx.shadowBlur = 0;
+
+            canvas.toBlob(blob => {
+              resolve(blob);
+              canvas.remove();
+            }, 'image/png', 1.0);
+          } catch (e) {
+            console.error('绘制失败：', e);
+            // 异常兜底
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, imgWidth, imgHeight);
+            
+            const idY = imgHeight * (1 - 0.16) - VERTICAL_ADJUST;
+            const numberY = imgHeight * (1 - 0.11) - VERTICAL_ADJUST;
+            const idFontSize = imgHeight * 0.025;
+            const numberFontSize = imgHeight * 0.02;
+            
+            ctx.fillStyle = '#000000';
+            ctx.font = `bold ${idFontSize}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(previewIdEl.textContent.trim() || '未设置ID', centerX, idY);
+            
+            ctx.font = `bold ${numberFontSize}px sans-serif`;
+            ctx.fillText(ticketNumber.trim() || '无编码', centerX, numberY);
+            
+            canvas.toBlob(blob => {
+              resolve(blob);
+              canvas.remove();
+            }, 'image/png', 1.0);
+          }
+        };
+
+        waitForImageReady();
+      });
+    }
+
+    function showModal() {
+      idModalEl.classList.remove('hidden');
+      modalCustomIdEl.value = previewIdEl.textContent === '——' ? '' : previewIdEl.textContent;
+      modalCustomIdEl.focus();
+    }
+
+    function hideModal() {
+      idModalEl.classList.add('hidden');
+    }
+
+    generateBtnEl.addEventListener('click', showModal);
+
+    modalConfirmEl.addEventListener('click', () => {
+      const customId = modalCustomIdEl.value.trim();
+      if (!customId) {
+        showInlineTip('请填写自定义ID！');
+        return;
+      }
+
+      ticketPreviewEl.classList.remove('hidden');
+      previewTipEl.style.display = 'none';
+      previewIdEl.textContent = escapeHtml(customId);
+
+      generateTicketImage();
+      hideModal();
+    });
+
+    modalCancelEl.addEventListener('click', hideModal);
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !idModalEl.classList.contains('hidden')) {
+        hideModal();
+      }
+    });
+
+    downloadBtnEl.addEventListener('click', () => {
+      const ticketImageUrl = ticketPreviewEl.dataset.imageUrl;
+      if (!ticketImageUrl) {
+        showInlineTip('请先生成票根！');
+        return;
+      }
+
+      const safeFileName = `专属票根_${sanitizeFileName(ticketNumber)}.png`;
+      const a = document.createElement('a');
+      a.href = ticketImageUrl;
+      a.download = safeFileName;
+      a.style.display = 'none';
+      document.body.appendChild(a);
+      
+      try {
+        a.click();
+        showInlineTip('票根已开始下载！', 'success');
+      } catch (err) {
+        showInlineTip('下载失败，请手动截图保存');
+      } finally {
+        document.body.removeChild(a);
+        URL.revokeObjectURL(a.href);
+      }
+    });
+
+    backBtnEl.addEventListener('click', () => window.location.href = 'index.html');
+
+    window.addEventListener('resize', () => {
+      if (ticketBgImage && ticketPreviewEl.classList.contains('ready')) {
+        setPreviewSize();
+      }
+    });
+  </script>
+</body>
+</html>
